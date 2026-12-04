@@ -1140,6 +1140,33 @@ test('Open-Meteo budget: model data every 3 minutes while open, slower near the 
   OMB.reset();
 });
 
+test('relay v7: /KEY/sync keeps one copy per app in KV (SYNC), saves only on top of the copy read (rev), no KV = says so', async () => {
+  const W = await require('./relay-harness').loadWorker('k3y', ['x']);
+  assert.ok(W.VERSION >= 7);
+  const store = new Map(), KV = { get: async k => store.has(k) ? store.get(k) : null, put: async (k, v) => { store.set(k, v); } };
+  const call = (method, body, env, key) => W.handle(new Request('https://relay.test/' + (key || 'k3y') + '/sync?app=oceanwatch', method === 'GET' ? {} : { method, body: JSON.stringify(body) }), env);
+  const none = await (await call('GET', null, {})).json(); assert.deepStrictEqual(none, { ok: false, reason: 'no-kv' });
+  const env = { SYNC: KV };
+  const e0 = await (await call('GET', null, env)).json(); assert.deepStrictEqual(e0, { ok: true, rev: 0, empty: true });
+  const data = { list: [{ id: 'v533000001', name: 'A', mmsi: '533000001', u: 1 }], reports: {}, del: {} };
+  const p1 = await call('POST', { rev: 0, from: 'iPad', data }, env); assert.strictEqual(p1.status, 200);
+  assert.strictEqual((await p1.json()).rev, 1);
+  assert.strictEqual(p1.headers.get('access-control-allow-origin'), '*');
+  const g = await (await call('GET', null, env)).json();
+  assert.strictEqual(g.rev, 1); assert.strictEqual(g.from, 'iPad'); assert.deepStrictEqual(g.data, data);
+  /* another device saved first: 409 with the newer copy */
+  const late = await call('PUT', { rev: 0, from: 'PC', data }, env); assert.strictEqual(late.status, 409);
+  const lj = await late.json(); assert.strictEqual(lj.reason, 'rev'); assert.strictEqual(lj.rev, 1); assert.deepStrictEqual(lj.data, data);
+  assert.strictEqual((await call('POST', { rev: 1, from: 'x', data: { nolist: 1 } }, env)).status, 400);
+  assert.strictEqual((await call('POST', { rev: 1, data: { list: [] }, pad: 'x'.repeat(310 * 1024) }, env)).status, 413);
+  assert.deepStrictEqual([...store.keys()], ['sync:oceanwatch']);
+  /* the wrong key is not the sync */
+  const wrong = await call('GET', null, env, 'nope'); assert.notStrictEqual(wrong.headers.get('content-type'), 'application/json');
+  /* preflight allows PUT */
+  const pre = await W.handle(new Request('https://relay.test/k3y/sync', { method: 'OPTIONS' }), env); assert.ok(/PUT/.test(pre.headers.get('access-control-allow-methods')));
+});
+
+
 (async () => {
   let pass = 0, fail = 0;
   for (const t of tests) {

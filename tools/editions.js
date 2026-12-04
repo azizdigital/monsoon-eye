@@ -5,7 +5,7 @@ module.exports = {
     "id": "monsoon-eye",
     "short": "me",
     "kind": "land",
-    "version": "1.1.6",
+    "version": "1.1.7",
     "pc": {
       "port": 30050,
       "appId": "local.monsooneye.aziz",

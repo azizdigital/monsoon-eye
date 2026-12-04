@@ -21,12 +21,18 @@
 
    Vessel positions (relay v5, optional, Sentinel OceanWATCH): https://<your-relay>.workers.dev/<KEY>/ais?mmsi=<9 digits,...>&box=<lat,lon,lat,lon>
    listens to aisstream.io (free AIS stream, needs a free key) for up to ~25 s and answers the last position of each vessel heard.
-   Needs a Worker secret AIS_KEY (aisstream.io › API Keys); the key stays in Cloudflare, never in the app. Answers are kept 2 minutes. */
+   Needs a Worker secret AIS_KEY (aisstream.io › API Keys); the key stays in Cloudflare, never in the app. Answers are kept 2 minutes.
+
+   Vessel list sync (relay v7, optional, Sentinel OceanWATCH › Vessels › File & Sync): https://<your-relay>.workers.dev/<KEY>/sync?app=oceanwatch
+   GET = the copy kept in Cloudflare KV; POST / PUT { rev, from, data } = keep a new copy, only if nobody else saved one since "rev"
+   (else 409 with the newer copy, which the app merges and sends again). Needs a KV namespace bound to this Worker with the name SYNC
+   (Workers & Pages › KV › Create; then the Worker › Settings › Bindings › Add › KV namespace, variable name SYNC). Free plan: 100,000
+   reads and 1,000 writes a day - the app writes only when Send is pressed. Only the vessel list and position reports, never the key. */
 
 const KEY = '__KEY__';
 const HOSTS = __HOSTS__;
 
-const VERSION = 6;
+const VERSION = 7;
 /* small per-site fixes (e.g. JPS: open with your district chosen), kept in the web app on GitHub so they can change
    without pasting this script again */
 const TWEAKS = '__TWEAKS__';
@@ -156,6 +162,29 @@ async function pokeOne(env, now, repo) {
   } catch (e) { return { ok: false, reason: 'github', error: String(e && e.message || e) }; }
 }
 
+/* vessel list sync (relay v7): one copy per app in KV, saved only on top of the copy the app last read (rev) */
+const SYNC_MAX = 300 * 1024;
+async function sync(request, url, env) {
+  const kv = env && env.SYNC;
+  if (!kv || typeof kv.get !== 'function') return json({ ok: false, reason: 'no-kv' });
+  const app = String(url.searchParams.get('app') || 'oceanwatch').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 30) || 'oceanwatch';
+  const k = 'sync:' + app;
+  let cur = null;
+  try { cur = JSON.parse(await kv.get(k) || 'null'); } catch (e) { cur = null; }
+  if (request.method === 'GET' || request.method === 'HEAD') return json(cur ? { ok: true, rev: cur.rev, at: cur.at, from: cur.from, data: cur.data } : { ok: true, rev: 0, empty: true });
+  if (request.method !== 'POST' && request.method !== 'PUT') return json({ ok: false, reason: 'method' }, 405);
+  const text = await request.text();
+  if (text.length > SYNC_MAX) return json({ ok: false, reason: 'too-big' }, 413);
+  let b;
+  try { b = JSON.parse(text); } catch (e) { return json({ ok: false, reason: 'json' }, 400); }
+  if (!b || !b.data || typeof b.data !== 'object' || !Array.isArray(b.data.list)) return json({ ok: false, reason: 'data' }, 400);
+  const rev = cur ? +cur.rev || 0 : 0;
+  if (+b.rev !== rev) return json({ ok: false, reason: 'rev', rev, at: cur && cur.at, from: cur && cur.from, data: cur && cur.data }, 409);
+  const next = { rev: rev + 1, at: Date.now(), from: String(b.from || '').slice(0, 40), data: b.data };
+  await kv.put(k, JSON.stringify(next));
+  return json({ ok: true, rev: next.rev, at: next.at });
+}
+
 /* AIS (relay v5): listen to aisstream.io for the asked vessels / area, then answer what was heard */
 const AIS_WAIT = 25000, AIS_KEEP = 120;
 function aisNum(v, lo, hi) { const n = +v; return isFinite(n) && n >= lo && n <= hi ? n : null; }
@@ -235,8 +264,9 @@ async function handle(request, env, ctx) {
   if (url.pathname === '/' + KEY + '/mirror') return pokeMirror(env, Date.now());
   if (url.pathname === '/' + KEY + '/ais') return ais(url, env, ctx);
   if (request.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, HEAD, POST', 'access-control-allow-headers': '*', 'access-control-max-age': '86400' } });
+    return new Response(null, { status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, HEAD, POST, PUT', 'access-control-allow-headers': '*', 'access-control-max-age': '86400' } });
   }
+  if (url.pathname === '/' + KEY + '/sync') return sync(request, url, env);
   if (url.pathname === '/' || url.pathname === '/favicon.ico') return page(200, "Monsoon EYE relay", 'Relay is running. / Relay berjalan. (relay v' + VERSION + ')');
   if (request.headers.get('service-worker') === 'script') return new Response('', { status: 404 });
 
@@ -307,4 +337,4 @@ export default {
   fetch: (request, env, ctx) => handle(request, env, ctx),
   scheduled: (event, env, ctx) => { const p = pokeAll(env, Date.now()); if (ctx && ctx.waitUntil) ctx.waitUntil(p); return p; }
 };
-export { handle, rewriteText, targetFromPath, relayPath, allowed, stripAds, adHost, ais, pokeAll, mirrorRepos, VERSION };
+export { handle, rewriteText, targetFromPath, relayPath, allowed, stripAds, adHost, ais, sync, pokeAll, mirrorRepos, VERSION };

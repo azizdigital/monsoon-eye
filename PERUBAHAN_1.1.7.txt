@@ -1,0 +1,5 @@
+Monsoon EYE 1.1.7
+=================
+- Relay v7 script (Settings › Site relay › Copy the script): the same script as Sentinel OceanWATCH 1.4.0 and Dashboard Cuaca 4.6.5.
+  It adds /KEY/sync for OceanWATCH's vessel list sync (Cloudflare KV namespace bound as SYNC). Nothing changes for Monsoon EYE:
+  sites, JPS live readings, the GitHub mirror (Cron) and AIS work as in relay v6.
