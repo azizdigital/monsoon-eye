@@ -53,8 +53,12 @@ async function check(app) {
   /* own data folder */
   for (let i = 0; i < 20 && !fs.existsSync(path.join(app.data, 'config.json')); i++) await sleep(250);
   assert.ok(fs.existsSync(path.join(app.data, 'config.json')), 'config.json in its own data folder');
-  /* phone sharing is not part of these apps */
-  assert.notStrictEqual((await get(port, '/setup')).status, 200);
+  /* phone / tablet (QR): the setup page on the app port, the phone ports from edition.json, the app's own certificate */
+  assert.strictEqual((await get(port, '/setup')).status, 200);
+  assert.deepStrictEqual([info.ports.setup, info.ports.https], [app.ed.pc.setup, app.ed.pc.https]);
+  assert.strictEqual(info.sharing, false);
+  assert.strictEqual(info.ca, app.ed.pc.ca.name);
+  assert.strictEqual(info.caFile, app.ed.pc.ca.file);
   /* the page may read JPS tables / MET through the PC; anything else is refused */
   const no = await get(port, '/api/fetch?url=' + encodeURIComponent('https://example.com/x.json'));
   assert.strictEqual(no.status, 403);

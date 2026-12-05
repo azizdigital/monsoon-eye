@@ -6,14 +6,14 @@ Dipecahkan daripada *Dashboard Cuaca Aziz* 4.6.0 (bahagian darat). App offshore:
 
 - Pautan: **https://azizdigital.github.io/monsoon-eye/**
 - iPad: buka pautan dalam Safari → Kongsi → **Tambah ke Skrin Utama**.
-- Versi: lihat `www/assets/js/edition.js` / Tetapan › Lain-lain. Perubahan: `PERUBAHAN_1.1.7.txt`, `PERUBAHAN_1.1.6.txt`, `PERUBAHAN_1.1.5.txt`, `PERUBAHAN_1.1.4.txt`, `PERUBAHAN_1.1.3.txt`, `PERUBAHAN_1.1.2.txt`, `PERUBAHAN_1.1.1.txt`, `PERUBAHAN_1.1.0.txt`, `PERUBAHAN_1.0.0.txt`. Panduan pengguna: `PANDUAN.md`.
+- Versi: lihat `www/assets/js/edition.js` / Tetapan › Lain-lain. Perubahan: `PERUBAHAN_1.1.8.txt`, `PERUBAHAN_1.1.7.txt`, `PERUBAHAN_1.1.6.txt`, `PERUBAHAN_1.1.5.txt`, `PERUBAHAN_1.1.4.txt`, `PERUBAHAN_1.1.3.txt`, `PERUBAHAN_1.1.2.txt`, `PERUBAHAN_1.1.1.txt`, `PERUBAHAN_1.1.0.txt`, `PERUBAHAN_1.0.0.txt`. Panduan pengguna: `PANDUAN.md`.
 
 ## App PC (Windows)
 App PC penuh seperti app PC Dashboard Cuaca: pelayan tempatan, pengumpul data & alert di latar belakang (juga bila tetingkap ditutup ke tray), notifikasi Windows, laman web dalam app + penyekat iklan, PDF, mula dengan Windows.
 - **JPS terus dari PC:** paras air & hujan negeri profil dibaca terus dari JPS Public Infobanjir (mana-mana negeri, tanpa relay); salinan GitHub hanya bila JPS tak jawab. Borang *Tambah daerah* pun baca jadual JPS & semak kod MET melalui PC.
-- **Jalan serentak** dengan Dashboard Cuaca (port 30040) dan Sentinel OceanWATCH (30060): port sendiri **30050**, folder data sendiri `%APPDATA%\Monsoon EYE`, ikon & tray sendiri.
+- **Jalan serentak** dengan Dashboard Cuaca (port 30080–30082) dan Sentinel OceanWATCH (30090–30092): port sendiri **30100** (app), **30101 / 30102** (telefon), folder data sendiri `%APPDATA%\Monsoon EYE`, ikon & tray sendiri. Env: `ME_APP`, `ME_SETUP`, `ME_HTTPS`.
 - **Import tetapan:** Tetapan › Import dari Dashboard Cuaca — dibaca terus dari app PC Dashboard Cuaca (`%APPDATA%\Dashboard Cuaca Aziz\config.json`).
-- Tiada akses telefon / QR — iPad & telefon guna app web (pautan di atas).
+- **Telefon / tablet (QR)** (1.1.8, sama macam Dashboard Cuaca): Fail › Telefon / tablet (QR) atau Ctrl+P. Sijil sendiri "Monsoon EYE Local CA". Telefon dalam rangkaian sama dapat data PC ini (termasuk jadual infobanjir); di luar, iPad & telefon guna app web (pautan di atas).
 
 ### Bina .exe (di PC Windows)
 Perlu **Node.js 22 LTS** (nodejs.org). Dalam folder repo (yang ada `package.json`):
@@ -21,7 +21,7 @@ Perlu **Node.js 22 LTS** (nodejs.org). Dalam folder repo (yang ada `package.json
 npm install
 npm run dist
 ```
-Hasil dalam `dist\`: **Monsoon EYE Setup 1.1.7.exe** (pasang) dan **Monsoon EYE 1.1.7.exe** (portable). Cuba tanpa bina: `npm start`.
+Hasil dalam `dist\`: **Monsoon EYE Setup 1.1.8.exe** (pasang) dan **Monsoon EYE 1.1.8.exe** (portable). Cuba tanpa bina: `npm start`.
 Jika `npm install` gagal: pastikan anda dalam folder yang betul (`dir package.json`), padam folder `node_modules`, cuba sekali lagi; jika masih gagal, salin baris `npm error` yang pertama.
 
 ## Sumber data (percuma, tanpa kunci API)

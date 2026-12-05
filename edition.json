@@ -2,9 +2,16 @@
   "id": "monsoon-eye",
   "short": "me",
   "kind": "land",
-  "version": "1.1.7",
+  "version": "1.1.8",
   "pc": {
-    "port": 30050,
+    "port": 30100,
+    "setup": 30101,
+    "https": 30102,
+    "ca": {
+      "name": "Monsoon EYE Local CA",
+      "org": "Monsoon EYE",
+      "file": "monsoon-eye-ca.crt"
+    },
     "appId": "local.monsooneye.aziz",
     "exe": "Monsoon EYE"
   },

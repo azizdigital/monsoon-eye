@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('mcDesktop', {
   desktop: true,
   info: () => { try { return ipcRenderer.sendSync('mc:info') || {}; } catch (e) { return {}; } },
   lan: () => { try { return ipcRenderer.sendSync('mc:lan') || []; } catch (e) { return []; } },
+  openPhoneSetup: () => ipcRenderer.invoke('mc:openSetup'),
   openExternal: url => ipcRenderer.invoke('mc:openExternal', String(url)),
   importOriginal: () => ipcRenderer.invoke('mc:importOriginal'),
   openDataDir: () => ipcRenderer.invoke('mc:openDataDir'),

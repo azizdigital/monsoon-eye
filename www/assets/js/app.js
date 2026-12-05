@@ -2397,7 +2397,7 @@
   $('topMenu').onclick = function () { toggleSide(); };
   $('railTheme').onclick = function () { setTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light'); };
   $('railPhone').onclick = $('btnSetup').onclick = function () { if (D && D.openPhoneSetup) D.openPhoneSetup(); };
-  /* Monsoon EYE / OceanWATCH PC app: no phone sharing (iPad and phone use the web app) */
+  /* a PC app without phone sharing (preload has no openPhoneSetup): hide the phone button */
   if (D && !D.openPhoneSetup) { $('railPhone').hidden = true; var fs0 = $('btnSetup').closest('.fld'); if (fs0) fs0.hidden = true; }
   $('btnDataDir').onclick = function () { if (D) D.openDataDir(); };
   /* ---- relay settings: make a key, copy / download the worker script, test the relay */

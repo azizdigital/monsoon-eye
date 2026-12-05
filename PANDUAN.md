@@ -10,7 +10,7 @@
 2. Ekstrak zip, buka folder yang ada `package.json`, klik bar alamat, taip `cmd`, Enter.
 3. `npm install` → `npm run dist`. Dalam folder `dist` ada **Monsoon EYE Setup 1.1.6.exe** (pasang) dan **Monsoon EYE 1.1.6.exe** (portable).
 4. Buka app → **Tetapan › Import dari Dashboard Cuaca** — profil & tetapan dibaca terus dari app PC Dashboard Cuaca.
-5. Boleh buka serentak dengan Dashboard Cuaca dan app satu lagi (port 30050, folder data `%APPDATA%\Monsoon EYE`). Pilih **Kekal di tray** dalam Tetapan supaya alert terus berbunyi bila tetingkap ditutup.
+5. Boleh buka serentak dengan Dashboard Cuaca dan app satu lagi (port 30100, telefon 30101 / 30102, folder data `%APPDATA%\Monsoon EYE`). Telefon / tablet (QR): menu Fail atau Ctrl+P (sijil sendiri "Monsoon EYE Local CA"). Pilih **Kekal di tray** dalam Tetapan supaya alert terus berbunyi bila tetingkap ditutup.
 
 ## Menu (kiri; di telefon di bawah)
 | Menu | Isi |

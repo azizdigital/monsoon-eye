@@ -573,25 +573,53 @@ test('server + API: files, traversal blocked, CSRF header, settings, history, SS
     assert.strictEqual(bad.status, 400);
   } finally { await srv.stop(); col.stop(); }
 });
-/* phone sharing: Dashboard Cuaca only (Monsoon EYE / OceanWATCH have no setup.html: iPad and phone use the web app) */
-if (fs.existsSync(path.join(__dirname, '..', 'www', 'setup.html'))) test('phone sharing: setup port only serves the guide, HTTPS serves the app', async () => {
+/* phone sharing (OceanWATCH 1.4.2 / Monsoon EYE 1.1.8, as in Dashboard Cuaca): the app's own certificate, setup port = guide only, HTTPS = the app */
+test('phone sharing: own certificate, setup port only serves the guide, HTTPS serves the app', async () => {
+  const ED = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'edition.json'), 'utf8'));
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'www', 'setup.html')) && fs.existsSync(path.join(__dirname, '..', 'www', 'assets', 'js', 'qr.js')));
+  assert.deepStrictEqual([ED.pc.setup, ED.pc.https], [ED.pc.port + 1, ED.pc.port + 2]);
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const env = ED.short.toUpperCase();
+  assert.ok(main.includes('const ports = { app: +process.env.' + env + '_APP || ' + ED.pc.port + ', setup: +process.env.' + env + '_SETUP || ' + ED.pc.setup + ', https: +process.env.' + env + '_HTTPS || ' + ED.pc.https + ' };'), 'main.js ports = edition.json');
   const dir = tmp();
   const port = 32040 + Math.floor(Math.random() * 50);
-  const srv = require('../lib/server').create({ www: path.join(__dirname, '..', 'www'), dataDir: dir, ports: { app: port, setup: port + 1, https: port + 2 }, api: () => false });
+  const srv = require('../lib/server').create({ www: path.join(__dirname, '..', 'www'), dataDir: dir, ports: { app: port, setup: port + 1, https: port + 2 }, ca: ED.pc.ca, api: () => false });
   await srv.start();
   try {
+    assert.strictEqual((await req(port, 'GET', '/setup')).status, 200);
     await srv.setShare(true);
+    assert.strictEqual(srv.caName(), ED.pc.ca.name);
     const g = await req(port + 1, 'GET', '/');
-    assert.ok(g.body.includes('dashboard-cuaca-ca.crt'));
-    assert.ok(g.body.includes('Dashboard Cuaca Local CA'));
+    assert.ok(g.body.includes(ED.pc.ca.file));
+    assert.ok(g.body.includes(ED.pc.ca.name));
+    assert.ok(!g.body.includes('Dashboard Cuaca Local CA') && !g.body.includes('dashboard-cuaca-ca.crt'));
     assert.strictEqual((await req(port + 1, 'GET', '/assets/js/app.js')).status, 302);
-    assert.ok((await req(port + 1, 'GET', '/dashboard-cuaca-ca.crt')).body.includes('BEGIN CERTIFICATE'));
+    assert.strictEqual((await req(port + 1, 'GET', '/assets/css/edition.css')).status, 200);
+    assert.ok((await req(port + 1, 'GET', '/' + ED.pc.ca.file)).body.includes('BEGIN CERTIFICATE'));
+    const forge = require('../lib/vendor/node-forge');
+    const caPem = fs.readFileSync(path.join(dir, 'cert', 'ca.pem'), 'utf8');
+    assert.strictEqual(forge.pki.certificateFromPem(caPem).subject.getField('CN').value, ED.pc.ca.name);
     const https = require('https');
-    const ca = fs.readFileSync(path.join(dir, 'cert', 'ca.pem'));
-    const body = await new Promise((resolve, reject) => https.get({ host: '127.0.0.1', port: port + 2, path: '/', ca }, res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => resolve(b)); }).on('error', reject));
-    assert.ok(body.includes('Dashboard Cuaca Aziz'));
+    const body = await new Promise((resolve, reject) => https.get({ host: '127.0.0.1', port: port + 2, path: '/', ca: caPem }, res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => resolve(b)); }).on('error', reject));
+    assert.ok(body.includes(ED.name));
     await srv.setShare(false);
   } finally { await srv.stop(); }
+});
+/* new port: the PC window's own storage comes along once (lib/port-move.js) - the parts that run without Electron */
+test('port move: once per data folder, skipped quietly when there is nothing to move', async () => {
+  const PM = require('../lib/port-move');
+  const dir = tmp();
+  const r1 = await PM.move({ BrowserWindow: null, dataDir: dir, oldPorts: [], newOrigin: 'http://127.0.0.1:1' });
+  assert.deepStrictEqual(r1, { skipped: 'nothing' });
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, PM.MARK), 'utf8')).to, 'http://127.0.0.1:1');
+  assert.deepStrictEqual(await PM.move({ BrowserWindow: null, dataDir: dir, oldPorts: [], newOrigin: 'http://127.0.0.1:1' }), { skipped: 'done' });
+  /* old port in use by another program: skipped, no error */
+  const http = require('http'); const busy = http.createServer(() => {});
+  await new Promise(r => busy.listen(0, '127.0.0.1', r));
+  try {
+    const r3 = await PM.move({ BrowserWindow: function () { throw new Error('must not open a window'); }, dataDir: tmp(), oldPorts: [busy.address().port], newOrigin: 'http://127.0.0.1:2' });
+    assert.deepStrictEqual(r3, { skipped: 'nothing' });
+  } finally { busy.close(); }
 });
 
 test('web app: JPS Public Infobanjir water level & rainfall tables (district filter, -9999, thresholds)', () => {

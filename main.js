@@ -1,9 +1,11 @@
 'use strict';
 /* Monsoon EYE / Sentinel OceanWATCH - Windows desktop shell (Electron), made from the PC app of Dashboard Cuaca Aziz 4.6.0.
    Which app this is: edition.json (written by tools/export.js); each has its own name, icon, data folder and port
-   (Monsoon EYE 30050, OceanWATCH 30060, Dashboard Cuaca 30040), so the three can run at the same time.
-   No phone sharing (QR / HTTPS) in these two apps: iPad and phone use the web app on github.io.
-   - Serves the app from http://127.0.0.1:<port> (see lib/server.js).
+   (Dashboard Cuaca 30080-30082, OceanWATCH 30090-30092, Monsoon EYE 30100-30102), so the three can run at the same time.
+   Ports since OceanWATCH 1.4.2 / Monsoon EYE 1.1.8 (before: OceanWATCH 30060, Monsoon EYE 30050, no phone sharing).
+   - Serves the app from http://127.0.0.1:<app port> (see lib/server.js).
+   - Phone / tablet (QR), as in Dashboard Cuaca: while that window is open, http://<PC-IP>:<setup port> gives the app's own
+     certificate + guide and https://<PC-IP>:<https port> the full app with this PC's data.
    - The app window itself can only reach that local server. External sites open in <webview> tags that run in
      their own sandboxed session ("persist:sites"); data is collected by the main process in "persist:collector".
    - Certificate errors are accepted ONLY for the listed government sites (core.CERT_ALLOW), not for every site.
@@ -28,9 +30,12 @@ const collectorLib = require('./lib/collector');
 const apiLib = require('./lib/api');
 const OMB = require('./lib/ombudget');
 const { AdBlock } = require('./lib/adblock');
+const portMove = require('./lib/port-move');
 
 const NAME = ED.name;
-const ports = { app: +process.env.MC_APP || ED.pc.port, setup: 0, https: 0 };   /* no phone sharing */
+const ports = { app: +process.env.ME_APP || 30100, setup: +process.env.ME_SETUP || 30101, https: +process.env.ME_HTTPS || 30102 };
+const OLD_PORTS = [30050];   /* before this version: the window's own storage (tabs, wall, theme) is moved from here once (lib/port-move.js) */
+const CA = ED.pc.ca;   /* the app's own certificate for phone / tablet HTTPS (edition.json: name, org, file) */
 const ICON = path.join(__dirname, 'www', 'assets', 'icons', 'icon-256.png');
 const TRAY_ICON = path.join(__dirname, 'www', 'assets', 'icons', 'icon-32.png');
 /* Windows ID of the app (groups its taskbar buttons and notifications). "npm start" uses its own ID: the first runs under
@@ -86,6 +91,7 @@ const SITES_PART = 'persist:sites', COLLECT_PART = 'persist:collector';
 const CHROME_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/' + process.versions.chrome + ' Safari/537.36';
 
 let menuLang = '';
+let portMoving = false;
 let win = null, setupWin = null, tray = null, srv = null, store = null, collector = null, api = null, origin = '', adblock = null;
 let quitting = false, trayHinted = false;
 
@@ -113,6 +119,7 @@ function buildMenu() {
     { label: L('Fail'), submenu: [
       { label: 'Dashboard', accelerator: 'CmdOrCtrl+H', click: goHome },
       { label: L('Kemas kini data sekarang'), accelerator: 'F9', click: () => collector && collector.run('manual') },
+      { label: L('Telefon / tablet (QR)'), accelerator: 'CmdOrCtrl+P', click: () => openSetup() },
       { type: 'separator' },
       { label: L('Buka folder data'), click: () => shell.openPath(store.dataPath) },
       { label: L('Buka dalam pelayar di PC ini'), click: () => shell.openExternal(origin + '/') },
@@ -125,10 +132,13 @@ function buildMenu() {
       { type: 'separator' },
       { role: 'togglefullscreen', label: L('Skrin penuh') },
       { label: L('Alat pembangun'), accelerator: 'CmdOrCtrl+Shift+I', click: () => win && win.webContents.toggleDevTools() }] },
+    { label: L('Telefon (QR)'), click: () => openSetup() },
     { label: L('Bantuan'), submenu: [
+      { label: L('Buka folder sijil (backup)'), click: () => { const d = path.join(app.getPath('userData'), 'cert'); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); } },
+      { type: 'separator' },
       { label: L('Tentang {n}', { n: NAME }), click: () => dialog.showMessageBox(win, { type: 'info', title: NAME, icon: nativeImage.createFromPath(ICON),
         message: NAME + ' ' + app.getVersion(),
-        detail: ED.tagline + '\n\nApp 127.0.0.1:' + ports.app + '\nData: ' + store.dataPath + '\n\nData: MET Malaysia & data.gov.my, Open-Meteo (CC BY 4.0)' + (ED.kind === 'land' ? ', JPS Public Infobanjir, infobanjir Terengganu' : '') + '.\n\n© 2026 Aziz Mohamad' }) }] }
+        detail: ED.tagline + '\n\n' + L('App 127.0.0.1:{a} · Telefon {s} / {h}', { a: ports.app, s: ports.setup, h: ports.https }) + '\nData: ' + store.dataPath + '\n\nData: MET Malaysia & data.gov.my, Open-Meteo (CC BY 4.0)' + (ED.kind === 'land' ? ', JPS Public Infobanjir, infobanjir Terengganu' : '') + '.\n\n© 2026 Aziz Mohamad' }) }] }
   ]));
 }
 
@@ -149,6 +159,7 @@ function updateTray() {
     { label: active.length ? L('{n} alert aktif', { n: active.length }) : L('Tiada alert aktif'), click: () => showWindow('alerts') },
     { type: 'separator' },
     { label: L('Kemas kini data sekarang'), click: () => collector && collector.run('manual') },
+    { label: L('Telefon / tablet (QR)'), click: () => openSetup() },
     { type: 'separator' },
     { label: L('Keluar'), click: () => { quitting = true; app.quit(); } }
   ]));
@@ -199,8 +210,6 @@ function setupSiteContents(wc) {
 }
 
 async function openSetup() {
-  return;   /* no phone sharing in Monsoon EYE / OceanWATCH */
-  /* eslint-disable no-unreachable */
   if (setupWin && !setupWin.isDestroyed()) { setupWin.focus(); return; }
   try { await srv.setShare(true); } catch (e) {
     return dialog.showErrorBox(NAME, e.code === 'EADDRINUSE' ? L('Port {p} sedang digunakan oleh program lain. Perkongsian telefon tidak dapat dimulakan.', { p: e.port }) : String(e.message));
@@ -418,6 +427,7 @@ function ipc() {
   const handle = (ch, fn) => ipcMain.handle(ch, (e, ...a) => { if (!trusted(e)) throw new Error('not allowed'); return fn(e, ...a); });
   on('mc:info', e => { e.returnValue = { version: app.getVersion(), ports: srv.ports, dataDir: store.dataPath, platform: process.platform }; });
   on('mc:lan', e => { try { e.returnValue = srv.lanIPs(); } catch (err) { e.returnValue = []; } });
+  handle('mc:openSetup', () => { openSetup(); return true; });
   handle('mc:openExternal', (e, url) => { if (/^https?:\/\//i.test(String(url))) shell.openExternal(String(url)); return true; });
   /* Settings › Import from Dashboard Cuaca: the PC app of Dashboard Cuaca keeps its settings in %APPDATA%\Dashboard Cuaca Aziz\config.json */
   handle('mc:importOriginal', () => {
@@ -493,18 +503,22 @@ app.whenReady().then(async () => {
   });
   api = apiLib.create({
     store, collector,
-    info: role => ({ name: NAME, lang: store.settings().lang, version: app.getVersion(), desktop: role === 'app', sharing: srv.isSharing(), ports: srv.ports, ips: srv.lanIPs(), ca: srv.caName() }),
+    info: role => ({ name: NAME, lang: store.settings().lang, version: app.getVersion(), desktop: role === 'app', sharing: srv.isSharing(), ports: srv.ports, ips: srv.lanIPs(), ca: srv.caName(), caFile: srv.caFile() }),
     onSettings: s => applySettings(s),
     onTestAlert: a => notify([a]),
     offshoreFetch: url => /aras-air-data|searchresultrainfall\.php/.test(url) ? fetchText(url) : OMB.wrap(fetchJson)(url, 30000),
     visible: () => !!(win && !win.isDestroyed() && win.isVisible() && !win.isMinimized())
   });
-  srv = createServer({ www: path.join(__dirname, 'www'), dataDir: app.getPath('userData'), ports, api: api.handle, onError: e => console.error('server', e && e.message) });
+  srv = createServer({ www: path.join(__dirname, 'www'), dataDir: app.getPath('userData'), ports, ca: CA, api: api.handle, onError: e => console.error('server', e && e.message) });
   try { await srv.start(); } catch (e) {
     dialog.showErrorBox(NAME, e.code === 'EADDRINUSE' ? L('Port {p} sedang digunakan. {n} mungkin sudah dibuka, atau program lain menggunakan port ini.', { p: ports.app, n: NAME }) : String(e.message));
     return app.quit();
   }
   origin = 'http://127.0.0.1:' + srv.ports.app;
+  /* new port: bring the window's own storage (open tabs, wall, theme, sidebar) from the old port, once */
+  portMoving = true;   /* its hidden window closing must not end the app (window-all-closed) */
+  await portMove.move({ BrowserWindow, dataDir: app.getPath('userData'), oldPorts: OLD_PORTS, newOrigin: origin, log: (...a) => console.error(...a) });
+  portMoving = false;
   adblock = new AdBlock({
     dir: path.join(app.getPath('userData'), 'adblock'),
     fetchText: async url => {
@@ -542,6 +556,6 @@ app.on('web-contents-created', (e, wc) => {
   else if (type === 'window' && wc.session === session.defaultSession) lockDown(wc);
   else if (type === 'window' && wc.session === session.fromPartition(SITES_PART)) setupSiteContents(wc);
 });
-app.on('window-all-closed', () => { if (quitting || !store || !store.settings().keepInTray) app.quit(); });
+app.on('window-all-closed', () => { if (portMoving) return; if (quitting || !store || !store.settings().keepInTray) app.quit(); });
 app.on('before-quit', () => { quitting = true; });
 app.on('will-quit', () => { if (collector) collector.stop(); if (srv) srv.stop(); if (tray) tray.destroy(); });

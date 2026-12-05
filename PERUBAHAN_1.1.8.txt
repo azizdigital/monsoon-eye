@@ -1,0 +1,14 @@
+Monsoon EYE 1.1.8
+=================
+Port baru app PC + telefon / tablet (QR) (5 Dis 2026)
+- Port app PC: app 127.0.0.1:30100, telefon 30101 (sijil + panduan) / 30102 (HTTPS). Dulu 30050, tiada kongsi telefon.
+  Dashboard Cuaca 30080-30082 dan Sentinel OceanWATCH 30090-30092, jadi ketiga-tiga app (dan OIM Wazira 30030-30032) boleh dibuka serentak.
+  Pemboleh ubah: ME_APP, ME_SETUP, ME_HTTPS (dulu MC_APP).
+- Telefon / tablet (QR), sama macam Dashboard Cuaca: Fail › Telefon / tablet (QR), Ctrl+P, butang 📱 di kiri, Tetapan, atau menu tray.
+  Langkah 1: percaya sijil sendiri app ini "Monsoon EYE Local CA" (sekali setiap peranti). Langkah 2: buka dan pasang app.
+  Telefon dalam rangkaian sama (Wi-Fi atau Mobile Hotspot PC) dapat data PC ini termasuk jadual paras air infobanjir;
+  perkongsian hidup hanya selagi tetingkap QR dibuka. Windows Firewall mungkin bertanya sekali: pilih Allow.
+  Bantuan › Buka folder sijil (backup).
+- Kali pertama dibuka, susunan tetingkap PC (tab terbuka, mod dinding, tema, sidebar) dipindah sendiri dari port lama 30050.
+  Tetapan, profil, sejarah dan alert dalam folder data PC, tidak berubah. Kalau port lama dipakai program lain, langkah ini dilangkau.
+- Web app (GitHub Pages) tidak berubah.
